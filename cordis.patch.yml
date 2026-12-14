@@ -1,0 +1,7 @@
+- insert:
+    - id: archive-cleaner
+      name: dsh-archive-cleaner
+      config:
+        enabled: true
+        graceHours: 24
+        intervalMinutes: 10
