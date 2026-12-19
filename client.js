@@ -57,30 +57,33 @@ window.__ModuleLoader__.load({
 .dac-settings input:focus-visible, .dac-settings button:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px;
 }
-.dac-settings input[role=switch] {
+.dac-settings .dac-switch {
   flex: none; appearance: none; width: 36px; height: 20px; border-radius: 12px;
   padding: 2px; cursor: pointer; display: flex; align-items: center;
 }
-.dac-settings input[role=switch]::before {
+/* 使用 button[role=switch][aria-checked] 以符合 DSH 与主题对开关的约定。 */
+.dac-settings .dac-switch::before {
   content: ''; width: 14px; height: 14px; border-radius: 50%;
   background: var(--dsw-alias-label-tertiary); transition: transform .15s;
 }
-.dac-settings input[role=switch]:checked {
+.dac-settings .dac-switch[aria-checked=true] {
   background: var(--dsw-alias-button-primary-fill); border-color: transparent;
 }
-.dac-settings input[role=switch]:checked::before {
+.dac-settings .dac-switch[aria-checked=true]::before {
   transform: translateX(16px); background: var(--dsw-alias-bg-layer-3);
 }
 .dac-settings .dac-number { display: flex; gap: 8px; align-items: center; color: var(--dsw-alias-label-secondary); }
 .dac-settings input[type=number] {
   width: 90px; text-align: center; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-primary);
 }
-.dac-settings input:disabled { opacity: .55; cursor: default; }
+.dac-settings input:disabled, .dac-settings .dac-switch:disabled { opacity: .55; cursor: default; }
 .dac-settings button { cursor: pointer; }
-.dac-settings button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.dac-settings button:not(.dac-switch):hover { background: var(--dsw-alias-interactive-bg-hover); }
 .dac-settings [role=alert] { color: var(--dsw-alias-state-error-primary, inherit); }
 @media (max-width: 500px) { .dac-settings section { padding: 14px; } }
-@media (prefers-reduced-motion: reduce) { .dac-settings input[role=switch]::before { transition: none; } }`
+@media (prefers-reduced-motion: reduce) { .dac-settings .dac-switch::before { transition: none; } }
+/* dsh-closure-skin 用 [aria-checked] 绘制自己的开关滑块；隐藏插件的圆形滑块，避免两个滑块叠在一起。 */
+html[data-dsh-closure-skin] .dac-settings .dac-switch::before { content: none; }`
 
     async function request(next) {
       const response = await fetch(api, next ? {
@@ -191,8 +194,9 @@ window.__ModuleLoader__.load({
           h('h3', null, '自动清理'),
           h('label', null,
             h('span', null, '自动删除到期对话', h('small', null, '到期后永久删除，无法恢复。取消归档会停止计时。')),
-            h('input', { role: 'switch', type: 'checkbox', 'aria-label': '自动删除到期对话',
-              checked: config.enabled, disabled: busy, onChange: e => save('enabled', e.target.checked) })),
+            h('button', { type: 'button', className: 'dac-switch', role: 'switch',
+              'aria-label': '自动删除到期对话', 'aria-checked': config.enabled,
+              disabled: busy, onClick: () => save('enabled', !config.enabled) })),
           number('graceHours', '归档保留时长', '从归档时开始计算。启用前已归档的对话从启用时起算。', 87600, '小时'),
           number('intervalMinutes', '检查间隔', '在保留期结束后的下一次检查中删除。', 10080, '分钟'),
         ) : !error && h('p', { role: 'status' }, '正在读取设置…'),

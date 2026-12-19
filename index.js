@@ -2,7 +2,7 @@ import { createCleaner } from './cleaner.js'
 import { conversationStats } from './stats.js'
 
 export const name = 'archive-cleaner'
-export const inject = ['webServer', 'connection', 'configEditor', 'profileContext', 'workspaceRegistry', 'sessionPersistence', 'sessions']
+export const inject = ['webServer', 'configEditor', 'profileContext', 'workspaceRegistry', 'sessionPersistence', 'sessions']
 
 const route = '/archive-cleaner/api/config'
 const statsRoute = '/archive-cleaner/api/stats'
@@ -22,8 +22,6 @@ function settingsHandler(ctx, config) {
       res.end(JSON.stringify(data))
     }
     try {
-      const rejection = ctx.connection.requestRejection(req)
-      if (rejection != null) return reply(rejection, { error: '请求未获授权' })
       const path = req.url.split('?')[0]
       if (path === statsRoute) {
         if (req.method !== 'GET') return reply(405, { error: '仅支持读取' })
@@ -64,7 +62,7 @@ export function apply(ctx, raw = {}) {
   }
   const handler = settingsHandler(ctx, config)
   for (const path of [route, statsRoute]) {
-    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path, handler }), 'archive-cleaner: ' + path)
+    ctx.effect(() => ctx.webServer.register({ kind: 'exact', path, handler, auth: 'required' }), 'archive-cleaner: ' + path)
   }
 
   const cleaner = createCleaner(ctx, config)

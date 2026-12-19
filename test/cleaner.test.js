@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import { createCleaner } from '../cleaner.js'
-import { apply } from '../index.js'
+import { apply, inject } from '../index.js'
 import { conversationStats } from '../stats.js'
 
 const config = { enabled: true, graceHours: 24, intervalMinutes: 10 }
@@ -178,18 +178,19 @@ test('only exposes authenticated reads and strict settings writes', async t => {
   const routes = new Map()
   let saved
   ctx.effect = effect => t.after(effect())
-  ctx.webServer = { register(route) { routes.set(route.path, route.handler); return () => {} } }
+  ctx.webServer = { register(route) { routes.set(route.path, route); return () => {} } }
   ctx.fiber = { entry: {} }
-  ctx.connection = { requestRejection: () => undefined }
   ctx.configEditor = { async edit(entry, change) { saved = change({}) } }
   apply(ctx, config)
+  assert.deepEqual(inject, ['webServer', 'configEditor', 'profileContext', 'workspaceRegistry', 'sessionPersistence', 'sessions'])
+  assert.ok([...routes.values()].every(route => route.auth === 'required'))
   async function request(body, endpoint = 'config') {
     const req = Readable.from([JSON.stringify(body) || ''])
     req.method = body ? 'POST' : 'GET'
     req.headers = { 'content-type': 'application/json' }
     req.url = '/archive-cleaner/api/' + endpoint
     const res = { writeHead(status) { this.status = status }, end(data) { this.data = JSON.parse(data) } }
-    const handler = routes.get(req.url)
+    const handler = routes.get(req.url)?.handler
     if (!handler) return { status: 404 }
     await handler(req, res)
     return res
@@ -204,10 +205,6 @@ test('only exposes authenticated reads and strict settings writes', async t => {
   assert.equal(saved, undefined)
   const next = { ...config, enabled: false, graceHours: 12 }
   assert.equal((await request(next)).status, 200)
-  assert.deepEqual(saved, next)
-  ctx.connection.requestRejection = () => 403
-  assert.equal((await request(config)).status, 403)
-  assert.equal((await request(null, 'stats')).status, 403)
   assert.deepEqual(saved, next)
 })
 
@@ -257,14 +254,24 @@ test('web entry registers the matching settings and icon slots', async () => {
   assert.deepEqual(metrics.map(row => row.children[1].children[0]), ['300', '0', '1.5'])
   assert.equal(metrics[2].children[1].children[1].children[0], ' MB')
   const controls = []
+  const switches = []
   function inspect(node) {
     if (node?.type === 'input') controls.push(node.props)
+    if (node?.type === 'button' && node.props?.role === 'switch') switches.push(node.props)
     node?.children?.forEach(inspect)
   }
   inspect(tree)
-  assert.deepEqual(controls.map(x => x.type), ['checkbox', 'number', 'number'])
-  assert.deepEqual(controls.map(x => x.checked ?? x.defaultValue), [true, 24, 10])
-  assert.match(tree.children[0].children[0], /--dsw-alias-bg-layer-3/)
+  assert.deepEqual(controls.map(x => x.type), ['number', 'number'])
+  assert.deepEqual(controls.map(x => x.defaultValue), [24, 10])
+  assert.equal(switches.length, 1)
+  assert.equal(switches[0].type, 'button')
+  assert.equal(switches[0].className, 'dac-switch')
+  assert.equal(switches[0]['aria-checked'], true)
+  assert.equal(switches[0].disabled, false)
+  const css = tree.children[0].children[0]
+  assert.match(css, /--dsw-alias-bg-layer-3/)
+  assert.match(css, /\.dac-settings \.dac-switch\[aria-checked=true\]/)
+  assert.match(css, /html\[data-dsh-closure-skin\] \.dac-settings \.dac-switch::before \{ content: none; \}/)
   assert.equal(module.id, 'dsh-archive-cleaner')
   assert.deepEqual(slots.map(x => x.name), ['settings.section', 'settings.section.icon'])
   assert.ok(slots.every(x => x.label === '归档清理' && x.id === 'archive-cleaner'))
